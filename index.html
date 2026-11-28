@@ -81,6 +81,7 @@ tr:nth-child(even) td{background:#0d1725}
  <button class="primary" onclick="renderPages()">UPDATE PREVIEW</button>
  <button onclick="window.print()">EXPORT PDF / PRINT</button>
  <button onclick="saveJSON()">SAVE CLIENT FILE</button>
+ <button class="primary" onclick="publishClient()">CREATE CLIENT VERSION</button>
  <label class="filebtn">LOAD CLIENT FILE <input id="loadfile" type="file" accept=".json" hidden onchange="loadJSON(event)"></label>
  <button onclick="resetData()" class="danger">RESET</button>
 </header>
@@ -111,15 +112,22 @@ tr:nth-child(even) td{background:#0d1725}
    <label>Protein (g)<input id="protein" value="160"></label>
    <label>Carbs (g)<input id="carbs" value="280"></label>
    <label>Fats (g)<input id="fats" value="75"></label>
-   <label>Water target<input id="water" value="3 L"></label>
-   <label>Diet notes<input id="dietnotes" value="Adjust portions to the client's needs"></label>
+   <label>Water target<input id="water" value=""></label>
+   <label>Diet notes<input id="dietnotes" value=""></label>
+   <label class="full">Macro notes / distribution<input id="macronotes" value="" placeholder="Write macro targets or notes"></label>
+   <label>Cardio timing<input id="cardioWhen" value=""></label>
+   <label>Cardio type<input id="cardioType" value=""></label>
+   <label>Cardio duration<input id="cardioDuration" value="" placeholder="Enter duration"></label>
+   <label>Cardio intensity / speed<input id="cardioIntensity" value=""></label>
+   <label>Daily steps target<input id="stepTarget" value=""></label>
+   <label class="full">Client instructions<textarea id="instructions" rows="3" placeholder="Write all client instructions here"></textarea></label>
   </div>
  </section>
  <section class="box">
   <h2>MEALS / FOOD LOG</h2>
-  <div class="small">Add meals, food items and quantities. Calories and macros are editable for each meal.</div>
+  <div class="small">حدد عدد أيام الدايت، وبعدها أضف لكل يوم عدد الوجبات اللي يناسبه. كل يوم مستقل عن باقي الأيام.</div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><label style="color:var(--muted);font-size:12px">عدد أيام الدايت <input id="dietDayCount" type="number" min="1" max="31" value="1" style="width:75px"></label><button onclick="setDietDayCount()">APPLY DAYS</button></div>
   <div id="mealsEditor"></div>
-  <button onclick="addMeal()">+ ADD MEAL</button>
  </section>
 </div>
 <div id="pages"></div>
@@ -171,13 +179,13 @@ let days=[
  ["DB Wrist Flexion","1","2","10–12","1","1.5–2 min",""],
  ["Smith Standing Calf Raises","1","3","8–12","1","1.5–2 min",""]]}
 ];
-let meals=[
+let dietDays=[{name:"DAY 1",meals:[
  {name:"MEAL 1",food:"Oats + eggs / yogurt",qty:"[PORTION]",kcal:"",p:"",c:"",f:""},
  {name:"MEAL 2",food:"Chicken / rice / vegetables",qty:"[PORTION]",kcal:"",p:"",c:"",f:""},
  {name:"MEAL 3",food:"Fruit + snack",qty:"[PORTION]",kcal:"",p:"",c:"",f:""},
  {name:"MEAL 4",food:"Fish / potatoes / salad",qty:"[PORTION]",kcal:"",p:"",c:"",f:""},
  {name:"MEAL 5",food:"Cottage cheese / yogurt",qty:"[PORTION]",kcal:"",p:"",c:"",f:""}
-];
+]}];
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function renderEditors(){
  let d=document.getElementById("daysEditor"); d.innerHTML="";
@@ -191,18 +199,22 @@ function renderEditors(){
   day.ex.forEach((e,ei)=>{let r=document.createElement("div");r.className="row";r.innerHTML=e.map((v,j)=>`<input aria-label="${j}" value="${esc(v)}" placeholder="${["Exercise","W.U.","Sets","Reps","RIR","Rest","Video URL"][j]}" oninput="days[${di}].ex[${ei}][${j}]=this.value;renderPages()">`).join("")+`<button class="danger" onclick="removeExercise(${di},${ei})">×</button>`;target.appendChild(r)});
  });
  let m=document.getElementById("mealsEditor");m.innerHTML="";
- let wrap=document.createElement("div");wrap.className="meal-editor";
- wrap.innerHTML=`<div class="rowhead meal"><span>Meal</span><span>Food / description</span><span>Quantity</span><span>Kcal</span><span>Protein</span><span>Carbs</span><span>Fat / ×</span></div><div id="mealrows"></div>`;
- m.appendChild(wrap);
- let target=wrap.querySelector("#mealrows");
- meals.forEach((e,i)=>{let r=document.createElement("div");r.className="row meal";r.innerHTML=[e.name,e.food,e.qty,e.kcal,e.p,e.c,e.f].map((v,j)=>`<input value="${esc(v)}" placeholder="${["Meal","Food","Quantity","Kcal","Protein","Carbs","Fat"][j]}" oninput="meals[${i}][${["name","food","qty","kcal","p","c","f"][j]}]=this.value;renderPages()">`).join("")+`<button class="danger" onclick="removeMeal(${i})">×</button>`;target.appendChild(r)});
+ dietDays.forEach((day,di)=>{
+  let wrap=document.createElement("div");wrap.className="day-editor";
+  wrap.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input value="${esc(day.name)}" style="flex:1;min-width:120px" oninput="dietDays[${di}].name=this.value;renderPages()"><b class="small">${day.meals.length} وجبة</b><button onclick="addDietMeal(${di})">+ ADD MEAL</button><button class="danger" onclick="removeDietDay(${di})">REMOVE DAY</button></div><div class="rowhead meal"><span>Meal</span><span>Food / description</span><span>Quantity</span><span>Kcal</span><span>Protein</span><span>Carbs</span><span>Fat / ×</span></div><div id="dietrows${di}"></div>`;
+  m.appendChild(wrap);let target=wrap.querySelector(`#dietrows${di}`);
+  day.meals.forEach((e,mi)=>{let r=document.createElement("div");r.className="row meal";r.innerHTML=[e.name,e.food,e.qty,e.kcal,e.p,e.c,e.f].map((v,j)=>`<input value="${esc(v)}" placeholder="${["Meal","Food","Quantity","Kcal","Protein","Carbs","Fat"][j]}" oninput="dietDays[${di}].meals[${mi}][${["name","food","qty","kcal","p","c","f"][j]}]=this.value;renderPages()">`).join("")+`<button class="danger" onclick="removeDietMeal(${di},${mi})">×</button>`;target.appendChild(r)});
+ });
 }
 function addDay(){days.push({name:"DAY "+(days.length+1),focus:"[EDIT FOCUS]",ex:[]});renderEditors();renderPages()}
 function removeDay(i){days.splice(i,1);renderEditors();renderPages()}
 function addExercise(i){days[i].ex.push(["New exercise","","","","","",""]);renderEditors();renderPages()}
 function removeExercise(i,j){days[i].ex.splice(j,1);renderEditors();renderPages()}
-function addMeal(){meals.push({name:"MEAL "+(meals.length+1),food:"",qty:"",kcal:"",p:"",c:"",f:""});renderEditors();renderPages()}
-function removeMeal(i){meals.splice(i,1);renderEditors();renderPages()}
+function addDietMeal(di){let a=dietDays[di].meals;a.push({name:"MEAL "+(a.length+1),food:"",qty:"",kcal:"",p:"",c:"",f:""});renderEditors();renderPages()}
+function removeDietMeal(di,mi){dietDays[di].meals.splice(mi,1);renderEditors();renderPages()}
+function addDietDay(){dietDays.push({name:"DAY "+(dietDays.length+1),meals:[]});document.getElementById("dietDayCount").value=dietDays.length;renderEditors();renderPages()}
+function removeDietDay(di){if(dietDays.length===1){alert("لازم تسيب يوم دايت واحد على الأقل");return}dietDays.splice(di,1);document.getElementById("dietDayCount").value=dietDays.length;renderEditors();renderPages()}
+function setDietDayCount(){let n=Math.max(1,Math.min(31,parseInt(document.getElementById("dietDayCount").value)||1));while(dietDays.length<n)addDietDay();while(dietDays.length>n)dietDays.pop();document.getElementById("dietDayCount").value=n;renderEditors();renderPages()}
 function val(id){return document.getElementById(id).value}
 function footer(n){return `<div class="footer"><span>AHMED SHEHATA · PERSONAL TRAINING</span><span>${String(n).padStart(2,"0")}</span></div>`}
 function page(title,sub,photo,body,n,extra=""){return `<section class="page ${photo!==null?"photo":""} ${extra}" style="${photo!==null?`--photo:url('${photoData[photo]}')`:""}"><div class="lightning"></div><div class="kicker">AHMED SHEHATA · COACHING SYSTEM</div><div class="title">${title}</div><div class="subtitle">${sub||""}</div>${body||""}${footer(n)}</section>`}
@@ -228,32 +240,49 @@ function renderPages(){
  });
  pages.push(page("REST <span>& RECOVERY</span>","Recovery is part of the program. Respect your rest days.",2,
  `<div class="panel"><h3>REST DAY</h3><p>Take a rest day when scheduled. Prioritize sleep, hydration and recovery. Light walking or mobility can be included if appropriate for your plan.</p></div>`,pageNo++));
- pages.push(page("CARDIO <span>& ACTIVITY</span>","Set cardio timing, type, duration and daily steps for this client.",3,
- `<div class="tablewrap"><table><tbody><tr><th>WHEN</th><td>Post-workout</td></tr><tr><th>TYPE</th><td>Treadmill</td></tr><tr><th>DURATION</th><td>20 minutes</td></tr><tr><th>NOTES</th><td>Speed 4 · Incline 10</td></tr></tbody></table></div><div class="panel"><h3>DAILY STEPS</h3><p><b>00000 STEPS</b> — edit this target for each client.</p></div>`,pageNo++));
- pages.push(page("CARDIO <span>MISTAKES</span>","I don't want you to make these common mistakes.",0,
- `<div class="panel"><h3>AVOID THESE</h3><ul><li>Don't skip cardio and say you'll make it up tomorrow.</li><li>Don't hold the treadmill handles while walking on an incline; it reduces the effort.</li><li>Don't sacrifice proper resistance training technique just to finish faster.</li></ul></div>`,pageNo++));
- // Diet pages
- pages.push(page("NUTRITION <span>PLAN</span>","A flexible nutrition plan. Adjust food choices and quantities to the client's needs.",1,
- `<div class="statgrid"><div class="stat"><b>DAILY CALORIES</b><span>${esc(val("calories"))} kcal</span></div><div class="stat"><b>PROTEIN</b><span>${esc(val("protein"))} g</span></div><div class="stat"><b>CARBS</b><span>${esc(val("carbs"))} g</span></div><div class="stat"><b>FATS</b><span>${esc(val("fats"))} g</span></div></div><div class="panel"><h3>DAILY TARGETS</h3><p>Water target: ${esc(val("water"))}<br>${esc(val("dietnotes"))}</p></div>`,pageNo++));
- let mealrows=meals.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.food)}</td><td>${esc(m.qty)}</td><td>${esc(m.kcal)}</td><td>${esc(m.p)}</td><td>${esc(m.c)}</td><td>${esc(m.f)}</td></tr>`).join("");
- pages.push(page("DAILY <span>MEAL PLAN</span>","Edit meal names, foods, quantities and macros in the nutrition editor.",3,
- `<div class="tablewrap diet-table"><table><thead><tr><th>MEAL</th><th>FOOD / DESCRIPTION</th><th>QUANTITY</th><th>KCAL</th><th>PROTEIN</th><th>CARBS</th><th>FATS</th></tr></thead><tbody>${mealrows}</tbody></table></div><div class="panel"><h3>COACH NOTES</h3><p>All quantities and nutrition values should be entered based on the exact foods and preparation method used for this client.</p></div>`,pageNo++));
- pages.push(page("NUTRITION <span>GUIDELINES</span>","Simple habits that support the plan.",0,
- `<div class="panel"><h3>DAILY HABITS</h3><ul><li>Follow the planned portions and track changes accurately.</li><li>Keep protein distributed across meals.</li><li>Stay hydrated and adjust fluids based on activity and conditions.</li><li>Use consistent food measurements (raw or cooked) and label them clearly.</li><li>Report hunger, digestion, energy and adherence during check-ins.</li></ul></div>`,pageNo++));
- pages.push(page("CHECK-IN <span>& PROGRESS</span>","Consistency creates progress. Keep communication clear and regular.",2,
- `<div class="panel"><h3>CLIENT CHECK-IN</h3><p>DATE: ____________________<br>BODY WEIGHT: ____________________<br>TRAINING PERFORMANCE: ____________________<br>DIET ADHERENCE: ____________________<br>QUESTIONS / FEEDBACK: ____________________</p></div><div class="panel"><h3>COACH NOTES</h3><p>________________________________________________________________<br>________________________________________________________________<br>________________________________________________________________</p></div>`,pageNo++));
- pages.push(page("YOU'VE GOT <span>THIS</span>","Stay consistent. Trust the process. Keep moving forward.",3,
- `<div class="panel"><h3>YOUR NEXT STEP</h3><p>You've got a structured training and nutrition plan. Focus on consistency, record your progress, and give your body time to adapt.</p><p>Your results are built one session and one decision at a time.</p></div><div class="hero-name">${coach}</div>`,pageNo++));
+ pages.push(page("CARDIO <span>& ACTIVITY</span>","Your coach sets cardio duration, water and activity targets.",3,
+ `<div class="tablewrap"><table><tbody>
+ <tr><th>WHEN</th><td>${esc(val("cardioWhen"))}</td></tr>
+ <tr><th>TYPE</th><td>${esc(val("cardioType"))}</td></tr>
+ <tr><th>DURATION</th><td>${esc(val("cardioDuration"))}</td></tr>
+ <tr><th>INTENSITY</th><td>${esc(val("cardioIntensity"))}</td></tr>
+ <tr><th>DAILY STEPS</th><td>${esc(val("stepTarget"))}</td></tr>
+ <tr><th>WATER TARGET</th><td>${esc(val("water"))}</td></tr>
+ </tbody></table></div><div class="panel"><h3>COACH INSTRUCTIONS</h3><p>${esc(val("instructions")).replace(/\\n/g,"<br>")}</p></div>`,pageNo++));
+ pages.push(page("NUTRITION <span>PLAN</span>","Your daily calorie and macronutrient targets.",1,
+ `<div class="statgrid"><div class="stat"><b>CALORIES</b><span>${esc(val("calories"))} kcal</span></div><div class="stat"><b>PROTEIN</b><span>${esc(val("protein"))} g</span></div><div class="stat"><b>CARBS</b><span>${esc(val("carbs"))} g</span></div><div class="stat"><b>FATS</b><span>${esc(val("fats"))} g</span></div></div>
+ <div class="panel"><h3>MACRO NOTES</h3><p>${esc(val("macronotes"))}<br>${esc(val("dietnotes"))}</p></div>`,pageNo++));
+ dietDays.forEach((day,di)=>{let mealrows=day.meals.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.food)}</td><td>${esc(m.qty)}</td><td>${esc(m.kcal)}</td><td>${esc(m.p)}</td><td>${esc(m.c)}</td><td>${esc(m.f)}</td></tr>`).join("");
+ pages.push(page(`DIET <span>${esc(day.name)}</span>`,`MEAL PLAN · ${day.meals.length} MEALS · FOOD CHOICES AND PORTIONS SELECTED BY YOUR COACH.`,di%4,
+ `<div class="tablewrap diet-table"><table><thead><tr><th>MEAL</th><th>FOOD</th><th>QUANTITY</th><th>KCAL</th><th>PROTEIN</th><th>CARBS</th><th>FATS</th></tr></thead><tbody>${mealrows||"<tr><td colspan=7>Add meals in your plan.</td></tr>"}</tbody></table></div>`,pageNo++));});
+ pages.push(page("CHECK-IN <span>& PROGRESS</span>","Keep your coach updated on your progress.",2,
+ `<div class="panel"><h3>CLIENT CHECK-IN</h3><p>DATE: ____________________<br>BODY WEIGHT: ____________________<br>TRAINING PERFORMANCE: ____________________<br>DIET ADHERENCE: ____________________<br>QUESTIONS / FEEDBACK: ____________________</p></div>`,pageNo++));
  document.getElementById("pages").innerHTML=pages.join("");
 }
-function saveJSON(){
- let data={fields:Object.fromEntries(["client","start","goal","experience","coach","notes","calories","protein","carbs","fats","water","dietnotes"].map(k=>[k,val(k)])),days,meals};
- let blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
- let a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(val("client").replace(/[^a-z0-9_-]/gi,"_")||"client")+"_training_nutrition.json";a.click();URL.revokeObjectURL(a.href);
+function publishClient(){
+ renderPages();
+ const style=document.querySelector("style").innerHTML;
+ const content=document.getElementById("pages").innerHTML;
+ const title=(val("client")||"Client").replace(/[<>"]/g,"");
+ const clientDoc=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | AHMED SHEHATA</title><style>${style}
+ body{background:#05070c}.client-header{padding:18px 5%;background:#080e18;border-bottom:1px solid #1d3d68;color:#a9c9f4;font-weight:900;letter-spacing:2px}
+ #pages{padding:18px 0}.page{margin:0 auto 18px}.client-note{max-width:1200px;margin:12px auto;padding:10px 16px;color:#aab5c5;font-size:12px}
+ @media print{.client-header,.client-note{display:none!important}#pages{padding:0}}
+ </style></head><body><div class="client-header">AHMED SHEHATA · YOUR PERSONAL PROGRAM</div><div class="client-note">Prepared for ${title}. Contact your coach if you need an update.</div><main><div id="pages">${content}</div></main></body></html>`;
+ const blob=new Blob([clientDoc],{type:"text/html"});
+ const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
+ a.download=(title.replace(/[^a-z0-9_-]/gi,"_")||"client")+"_AHMED_SHEHATA_PROGRAM.html";a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),5000);
+ alert("تم إنشاء نسخة العميل فقط كملف مستقل. للحصول على رابط ويب حقيقي، ارفع الملف على استضافة خاصة.");
 }
-function loadJSON(ev){let f=ev.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);Object.entries(d.fields||{}).forEach(([k,v])=>{if(document.getElementById(k))document.getElementById(k).value=v});days=d.days||[];meals=d.meals||[];renderEditors();renderPages()}catch(e){alert("Invalid client file")}};r.readAsText(f)}
-function resetData(){if(!confirm("Reset all current client data? Save first if needed."))return;location.reload()}
-["client","start","goal","experience","coach","notes","calories","protein","carbs","fats","water","dietnotes"].forEach(id=>document.getElementById(id).addEventListener("input",renderPages));
-renderEditors();renderPages();
-</script>
-</body></html>
+function saveJSON(){
+ const ids=["client","start","goal","experience","coach","notes","calories","protein","carbs","fats","water","dietnotes","macronotes","cardioWhen","cardioType","cardioDuration","cardioIntensity","stepTarget","instructions"];
+ const data={fields:Object.fromEntries(ids.map(k=>[k,document.getElementById(k)?.value||""])),days,dietDays};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=(val("client").replace(/[^a-z0-9_-]/gi,"_")||"client")+"_client_data.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+function loadJSON(ev){const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);Object.entries(d.fields||{}).forEach(([k,v])=>{if(document.getElementById(k))document.getElementById(k).value=v});days=d.days||[];dietDays=d.dietDays||((d.meals)?[{name:"DAY 1",meals:d.meals}]:[{name:"DAY 1",meals:[]}]);document.getElementById("dietDayCount").value=dietDays.length;renderEditors();renderPages()}catch(e){alert("Invalid client file")}};r.readAsText(f)}
+function resetData(){if(confirm("Reset current client data?"))location.reload()}
+["client","start","goal","experience","coach","notes","calories","protein","carbs","fats","water","dietnotes","macronotes","cardioWhen","cardioType","cardioDuration","cardioIntensity","stepTarget","instructions"].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener("input",renderPages)});
+document.getElementById("dietDayCount").value=dietDays.length;renderEditors();renderPages();
+</script></body></html>
