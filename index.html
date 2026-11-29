@@ -81,7 +81,7 @@ tr:nth-child(even) td{background:#0d1725}
  <button class="primary" onclick="renderPages()">UPDATE PREVIEW</button>
  <button onclick="window.print()">EXPORT PDF / PRINT</button>
  <button onclick="saveJSON()">SAVE CLIENT FILE</button>
- <button class="primary" onclick="publishClient()">CREATE CLIENT PDF</button>
+ <button class="primary" onclick="publishClient()">DOWNLOAD CLIENT VERSION</button>
  <label class="filebtn">LOAD CLIENT FILE <input id="loadfile" type="file" accept=".json" hidden onchange="loadJSON(event)"></label>
  <button onclick="resetData()" class="danger">RESET</button>
 </header>
@@ -262,35 +262,51 @@ function renderPages(){
 function publishClient(){
   try {
     renderPages();
-    const pagesEl=document.getElementById('pages');
-    const styleEl=document.querySelector('style');
-    if(!pagesEl || !styleEl) throw new Error('تعذر تجهيز صفحات العميل');
-    const clientName=(val('client')||'Client').trim();
-    const title=esc(clientName);
-    const css=styleEl.textContent;
-    const content=pagesEl.innerHTML;
-    const printDoc='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | AHMED SHEHATA</title><style>'+css+
-      '\nhtml,body{margin:0;min-height:100%;background:#05070c;color:#f4f6fb}body{overflow-x:hidden}#pages{display:flex;flex-direction:column;gap:0;padding:0}.page{margin:0 auto;width:297mm;height:210mm;min-height:210mm;page-break-after:always;break-after:page;overflow:hidden}.page:last-child{page-break-after:auto;break-after:auto}@page{size:A4 landscape;margin:0}@media print{html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#05070c!important}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}@media screen{body{background:#111827}#pages{padding:18px 0;gap:18px}.page{width:min(100%,1200px);height:auto;min-height:650px}.printbar{position:sticky;top:0;z-index:999;background:#080e18;padding:12px 5%;display:flex;justify-content:space-between;align-items:center;color:#c9dcf7;font-weight:800}.printbar button{background:#1769d2;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:800;cursor:pointer}}\n</style></head><body><div class="printbar"><span>AHMED SHEHATA · '+title+'</span><button onclick="window.print()">SAVE AS PDF / PRINT</button></div><main><div id="pages">'+content+'</div></main></body></html>';
-    // Use a same-page iframe instead of window.open: popup blockers cannot block it.
-    let frame=document.getElementById('clientPrintFrame');
-    if(frame) frame.remove();
-    frame=document.createElement('iframe');
-    frame.id='clientPrintFrame';
-    frame.title='Client PDF preview';
-    frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999999;background:#111827;';
-    document.body.appendChild(frame);
-    const doc=frame.contentDocument || frame.contentWindow.document;
-    doc.open(); doc.write(printDoc); doc.close();
-    frame.onload=()=>setTimeout(()=>{
-      try { frame.contentWindow.focus(); frame.contentWindow.print(); }
-      catch(e){ alert('تم تجهيز نسخة العميل، لكن المتصفح منع نافذة الطباعة. افتح إعدادات الطباعة من المتصفح أو جرّب Chrome.'); }
-    },900);
-    // Keep the preview visible; the client copy can be saved with the print button.
-  } catch(err) {
+    const css = document.querySelector('style').textContent;
+    const pages = document.getElementById('pages').innerHTML;
+    const clientName = (val('client') || 'Client').trim();
+    const safeTitle = esc(clientName);
+    // A self-contained client HTML: carries the complete original CSS and
+    // rendered pages (including embedded base64 photos and YouTube anchors).
+    const standalone = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle} | AHMED SHEHATA</title>
+<style>${css}
+html,body{margin:0!important;padding:0!important;background:#05070c!important;color:#f4f6fb!important}
+.client-toolbar{position:sticky;top:0;z-index:9999;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;background:#080e18;border-bottom:1px solid #1b3454;color:#a9c9f4;font:700 14px Arial, sans-serif}
+.client-toolbar button{background:linear-gradient(135deg,#1c72d5,#123e78);color:white;border:1px solid #28548a;border-radius:7px;padding:10px 16px;font-weight:800;cursor:pointer}
+main{max-width:none!important;margin:0!important;padding:18px 0!important}
+#pages{display:flex;flex-direction:column;align-items:center;gap:18px}
+.page{flex:0 0 auto}
+@media print{
+ @page{size:A4 landscape;margin:0}
+ html,body{background:#05070c!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .client-toolbar{display:none!important}
+ main{margin:0!important;padding:0!important}
+ #pages{gap:0!important}
+ .page{width:297mm!important;height:210mm!important;min-height:210mm!important;aspect-ratio:auto!important;margin:0!important;border:0!important;box-shadow:none!important;page-break-after:always!important;break-after:page!important;padding:12mm 13mm!important;overflow:hidden!important}
+ .page:last-child{page-break-after:auto!important;break-after:auto!important}
+ *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+}
+</style></head><body>
+<div class="client-toolbar"><span>AHMED SHEHATA · ${safeTitle}</span><button onclick="window.print()">SAVE AS PDF / PRINT</button></div>
+<main><div id="pages">${pages}</div></main>
+</body></html>`;
+    const blob = new Blob([standalone], {type:'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (clientName.replace(/[^a-z0-9_-]/gi,'_') || 'Client') + '_Training_Plan.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    alert('تم تنزيل نسخة العميل كاملة بالتصميم. افتح ملف HTML الذي تم تنزيله، ثم اضغط SAVE AS PDF / PRINT لحفظه PDF.');
+  } catch (err) {
     console.error(err);
-    alert('حصل خطأ أثناء إنشاء نسخة العميل: '+(err.message||err));
+    alert('حصل خطأ أثناء تجهيز نسخة العميل: ' + (err.message || err));
   }
 }
+
 function saveJSON(){
  const ids=["client","start","goal","experience","coach","notes","calories","protein","carbs","fats","water","dietnotes","macronotes","cardioWhen","cardioType","cardioDuration","cardioIntensity","stepTarget","instructions"];
  const data={fields:Object.fromEntries(ids.map(k=>[k,document.getElementById(k)?.value||""])),days,dietDays};
